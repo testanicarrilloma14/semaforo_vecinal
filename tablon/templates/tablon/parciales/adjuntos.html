@@ -1,0 +1,58 @@
+{% load tablon_extras %}
+{# Reproducción multimedia HTML5 (RF-03). Se usa en el hilo y en cada respuesta. #}
+{% if adjuntos %}
+<div class="adjuntos">
+  {% with fotos=adjuntos|por_tipo:"foto" %}
+    {% if fotos %}
+      <div class="adjuntos__fotos">
+        {% for a in fotos %}
+          <button type="button" class="miniatura" data-ampliar="{{ a.url_publica }}" data-pie="{{ a.nombre_original }}"
+                  aria-label="Ampliar foto {{ a.nombre_original }}">
+            <img src="{{ a.url_publica }}" alt="Foto adjunta: {{ a.nombre_original }}" loading="lazy" decoding="async">
+          </button>
+        {% endfor %}
+      </div>
+    {% endif %}
+  {% endwith %}
+
+  {% for a in adjuntos|por_tipo:"video" %}
+    <figure class="medio">
+      <video controls preload="metadata" playsinline src="{{ a.url_publica }}">
+        Tu navegador no puede reproducir este vídeo. <a href="{{ a.url_publica }}" download>Descárgalo</a>.
+      </video>
+      <figcaption>{{ a.nombre_original }} <span class="tenue">({{ a.tamano_bytes|tamano }})</span></figcaption>
+    </figure>
+  {% endfor %}
+
+  {% for a in adjuntos|por_tipo:"audio" %}
+    <figure class="medio medio--audio">
+      <figcaption>🔊 {{ a.nombre_original }} <span class="tenue">({{ a.tamano_bytes|tamano }})</span></figcaption>
+      <audio controls preload="metadata" src="{{ a.url_publica }}">
+        <a href="{{ a.url_publica }}" download>Descargar audio</a>
+      </audio>
+    </figure>
+  {% endfor %}
+
+  {% with docs=adjuntos|por_tipo:"documento" %}
+    {% if docs %}
+      <ul class="documentos">
+        {% for a in docs %}
+          <li class="documento">
+            <span class="documento__ext" aria-hidden="true">{{ a.nombre_original|extension }}</span>
+            <span class="documento__info">
+              <span class="documento__nombre">{{ a.nombre_original }}</span>
+              <span class="tenue">{{ a.tamano_bytes|tamano }}</span>
+            </span>
+            <span class="documento__acciones">
+              {% if a.nombre_original|extension == "PDF" or a.nombre_original|extension == "TXT" %}
+                <a class="enlace-accion" href="{{ a.url_publica }}" target="_blank" rel="noopener">Leer<span class="sr"> {{ a.nombre_original }} (se abre en otra pestaña)</span></a>
+              {% endif %}
+              <a class="enlace-accion" href="{{ a.url_publica }}" download="{{ a.nombre_original }}">Descargar<span class="sr"> {{ a.nombre_original }}</span></a>
+            </span>
+          </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
+  {% endwith %}
+</div>
+{% endif %}

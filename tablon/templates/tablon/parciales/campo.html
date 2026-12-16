@@ -1,0 +1,7 @@
+{# Campo de formulario accesible: etiqueta, ayuda y errores enlazados con aria-describedby. #}
+<div class="campo{% if campo.errors %} campo--error{% endif %}">
+  <label class="campo__etiqueta" for="{{ campo.id_for_label }}">{{ campo.label }}</label>
+  {% if campo.help_text %}<p class="campo__ayuda" id="{{ campo.auto_id }}_helptext">{{ campo.help_text }}</p>{% endif %}
+  {{ campo }}
+  {% if campo.errors %}<ul class="campo__errores" id="{{ campo.id_for_label }}-error">{% for e in campo.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+</div>

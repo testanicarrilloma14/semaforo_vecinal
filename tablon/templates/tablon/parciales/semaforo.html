@@ -1,0 +1,5 @@
+{% load tablon_extras %}{# Semáforo de estado: el color nunca va solo, siempre con texto (accesibilidad). #}
+<span class="semaforo semaforo--{{ estado }}">
+  <span class="semaforo__luces" aria-hidden="true"><i></i><i></i><i></i></span>
+  <span class="semaforo__texto">{{ estado|nombre_estado }}</span>
+</span>

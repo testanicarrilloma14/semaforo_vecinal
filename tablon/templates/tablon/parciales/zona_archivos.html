@@ -1,0 +1,15 @@
+{# Zona de arrastrar y soltar con vista previa (RF-03). Funciona también sin JS: es un input normal. #}
+<div class="campo">
+  <span class="campo__etiqueta" id="{{ campo.id_for_label }}-etiqueta">{{ campo.label }} <span class="tenue">(opcional)</span></span>
+  <div class="dropzone" data-dropzone>
+    {{ campo }}
+    <label for="{{ campo.id_for_label }}" class="dropzone__zona">
+      <span class="dropzone__titulo">Arrastra aquí tus archivos o <u>elígelos</u></span>
+      <span class="dropzone__ayuda">Fotos, vídeos, audios, PDF o Word. Hasta 10 archivos de 15 MB cada uno.</span>
+    </label>
+    <p class="dropzone__estado sr" aria-live="polite" data-dropzone-estado></p>
+    <ul class="previas" data-previas aria-label="Archivos seleccionados"></ul>
+  </div>
+  <p class="campo__ayuda">Evita que se vean caras o matrículas. Quitamos la ubicación GPS de las fotos antes de publicarlas.</p>
+  {% if campo.errors %}<ul class="campo__errores" role="alert">{% for e in campo.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+</div>

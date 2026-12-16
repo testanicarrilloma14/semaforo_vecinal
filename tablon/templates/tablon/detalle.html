@@ -1,0 +1,154 @@
+{% extends "tablon/base.html" %}
+{% load tablon_extras %}
+{% block titulo %}{{ hilo.titulo }}{% endblock %}
+{% load static %}
+{% block estilos_extra %}<link rel="stylesheet" href="{% static 'tablon/vendor/leaflet/leaflet.css' %}">{% endblock %}
+{% block scripts %}<script src="{% static 'tablon/vendor/leaflet/leaflet.js' %}" defer></script>{% endblock %}
+
+{% block contenido %}
+<div class="detalle" style="--color-tematica: {{ hilo.tematica_color }}">
+  <nav class="migas" aria-label="Estás en"><a href="{% url 'tablon:lista' %}">Tablón</a> <span aria-hidden="true">/</span> <a href="{% url 'tablon:lista' %}?tematica={{ hilo.tematica_id }}">{{ hilo.tematica_nombre }}</a></nav>
+
+  <article class="detalle__principal">
+    <header class="detalle__cabecera">
+      <p class="hilo__meta">
+        <a class="etiqueta-estado etiqueta-estado--{{ hilo.estado }}" href="#titulo-estado">{{ hilo.estado|nombre_estado }}<span class="sr"> (ir al panel de estado)</span></a>
+        <span class="etiqueta-tematica">{{ hilo.tematica_icono }} {{ hilo.tematica_nombre }}</span>
+        <span class="etiqueta-tipo">{{ hilo.tipo|nombre_tipo }}</span>
+      </p>
+      <h1 class="detalle__titulo">{{ hilo.titulo }}</h1>
+      <p class="hilo__pie tenue">
+        <span>📍 {{ hilo.barrio }}</span>
+        <span>Publicado por {{ hilo.autor }}, <time datetime="{{ hilo.creado_en|date:'c' }}" title="{{ hilo.creado_en|date:'j \d\e F \d\e Y, H:i' }}">{{ hilo.creado_en|hace }}</time></span>
+      </p>
+    </header>
+
+    {# Apoyo: "A mí también me pasa" (quejas) o "Me interesa" (anuncios y noticias) #}
+    <form method="post" action="{% url 'tablon:apoyar' hilo.id %}" class="apoyo" data-apoyo>
+      {% csrf_token %}
+      {% if hilo.estado != "solucionado" or apoyado %}
+        <button type="submit" class="boton-apoyo" aria-pressed="{{ apoyado|yesno:'true,false' }}">
+          <span aria-hidden="true">👍</span> <span data-apoyo-texto>{{ texto_apoyo }}</span>
+          <span class="boton-apoyo__num" data-apoyo-total>{{ hilo.apoyos|default:0 }}</span>
+        </button>
+      {% endif %}
+      <span class="apoyo__ayuda tenue" data-apoyo-ayuda>
+        {% if apoyado %}Has apoyado este hilo. Pulsa otra vez para quitar tu apoyo.{% elif hilo.estado == "solucionado" %}{{ hilo.apoyos|default:0 }} vecino{{ hilo.apoyos|default:0|pluralize }} lo apoyaron.{% else %}Mejor que abrir otro hilo igual: suma tu apoyo para darle prioridad.{% endif %}
+      </span>
+    </form>
+
+    {% if hilo.estado == "solucionado" and hilo.resumen_solucion %}
+      <div class="solucion" role="note">
+        <p class="solucion__titulo">✅ Solucionado</p>
+        <p>{{ hilo.resumen_solucion|linebreaksbr }}</p>
+      </div>
+    {% endif %}
+
+    <div class="detalle__texto">{{ hilo.descripcion|linebreaks }}</div>
+    {% if hilo_mapa %}
+      <figure class="mapa-detalle">
+        <div class="mapa mapa--detalle" id="mapa-detalle" role="region" aria-label="Ubicación del hilo en el mapa"></div>
+        <figcaption>
+          📍 {{ hilo.barrio }}.
+          <a href="https://www.openstreetmap.org/?mlat={{ hilo.ubicacion.lat|stringformat:'f' }}&amp;mlon={{ hilo.ubicacion.lng|stringformat:'f' }}#map=18/{{ hilo.ubicacion.lat|stringformat:'f' }}/{{ hilo.ubicacion.lng|stringformat:'f' }}" target="_blank" rel="noopener">Abrir en OpenStreetMap<span class="sr"> (se abre en otra pestaña)</span></a>
+        </figcaption>
+      </figure>
+      {{ hilo_mapa|json_script:"datos-hilo-mapa" }}
+    {% endif %}
+    {% include "tablon/parciales/adjuntos.html" with adjuntos=hilo.adjuntos %}
+
+    {# Conversación: respuestas + eventos automáticos de cambio de estado #}
+    <section class="conversacion" aria-labelledby="titulo-respuestas">
+      <h2 id="titulo-respuestas" class="seccion__titulo">{{ respuestas|length }} respuesta{{ respuestas|length|pluralize }}</h2>
+      {% if respuestas %}
+        <ol class="respuestas">
+          {% for r in respuestas %}
+            {% if r.es_cambio_estado %}
+              <li class="evento evento--{{ r.estado_resultante }}">
+                {% include "tablon/parciales/semaforo.html" with estado=r.estado_resultante %}
+                <p><strong>{{ r.autor }}</strong> {{ r.mensaje }} <time class="tenue" datetime="{{ r.creada_en|date:'c' }}" title="{{ r.creada_en|date:'j \d\e F \d\e Y, H:i' }}">{{ r.creada_en|hace }}</time></p>
+              </li>
+            {% else %}
+              <li class="respuesta">
+                <p class="respuesta__cabecera"><strong>{{ r.autor }}</strong> <time class="tenue" datetime="{{ r.creada_en|date:'c' }}" title="{{ r.creada_en|date:'j \d\e F \d\e Y, H:i' }}">{{ r.creada_en|hace }}</time></p>
+                <div class="respuesta__texto">{{ r.mensaje|linebreaks }}</div>
+                {% include "tablon/parciales/adjuntos.html" with adjuntos=r.adjuntos %}
+              </li>
+            {% endif %}
+          {% endfor %}
+        </ol>
+      {% else %}
+        <p class="tenue">Todavía nadie ha respondido. ¿Sabes algo más o tienes una foto reciente? Añádelo abajo.</p>
+      {% endif %}
+      <span id="respuestas-fin"></span>
+    </section>
+
+    <section class="responder" aria-labelledby="titulo-responder">
+      <h2 id="titulo-responder" class="seccion__titulo">Responder</h2>
+      <form method="post" action="{% url 'tablon:responder' hilo.id %}" enctype="multipart/form-data" class="formulario" data-subida data-avisar-salida novalidate>
+        {% csrf_token %}
+        {% include "tablon/parciales/campo.html" with campo=form_respuesta.mensaje %}
+        {% include "tablon/parciales/zona_archivos.html" with campo=form_respuesta.adjuntos %}
+        {% include "tablon/parciales/campo.html" with campo=form_respuesta.autor %}
+        <div class="formulario__acciones">
+          <div class="progreso" data-progreso hidden>
+            <div class="progreso__barra"><span data-progreso-relleno></span></div>
+            <p class="progreso__texto" aria-live="polite" data-progreso-texto>Subiendo…</p>
+          </div>
+          <button class="boton boton--primario" type="submit" data-texto-enviando="Publicando…">Publicar respuesta</button>
+        </div>
+      </form>
+    </section>
+  </article>
+
+  <aside class="estado-panel" aria-labelledby="titulo-estado">
+    <h2 id="titulo-estado" class="seccion__titulo">Estado</h2>
+    {# Ciclo de vida visual: Abierto -> En progreso -> Solucionado #}
+    <ol class="pasos">
+      {% with actual=hilo.estado|indice_paso %}
+        {% for clave, nombre in pasos %}
+          <li class="paso paso--{{ clave }}{% if forloop.counter0 < actual %} paso--hecho{% elif forloop.counter0 == actual %} paso--actual{% endif %}"
+              {% if forloop.counter0 == actual %}aria-current="step"{% endif %}>
+            <span class="paso__luz" aria-hidden="true"></span>
+            <span class="paso__nombre">{{ nombre }}</span>
+          </li>
+        {% endfor %}
+      {% endwith %}
+    </ol>
+    <p class="tenue estado-panel__nota">Última actividad {{ hilo.actualizado_en|hace }}.</p>
+
+    <div class="acciones-estado">
+      {% for destino, texto in acciones %}
+        {# <details> funciona sin JavaScript y con teclado #}
+        <details class="accion" {% if estado_pedido == destino %}open{% endif %}>
+          <summary class="boton {% if destino == 'solucionado' %}boton--exito{% elif destino == 'abierto' %}boton--texto{% else %}boton--secundario{% endif %}">{{ texto }}</summary>
+          <form method="post" action="{% url 'tablon:cambiar_estado' hilo.id %}" class="accion__form">
+            {% csrf_token %}
+            <input type="hidden" name="nuevo_estado" value="{{ destino }}">
+            {% if destino == "solucionado" %}
+              <div class="campo{% if estado_pedido == destino and form_estado.resumen_solucion.errors %} campo--error{% endif %}">
+                <label class="campo__etiqueta" for="resumen-{{ destino }}">¿Cómo se ha solucionado?</label>
+                <p class="campo__ayuda">Quedará visible arriba del hilo.</p>
+                <textarea id="resumen-{{ destino }}" name="resumen_solucion" rows="3" maxlength="1000" minlength="10" required>{% if estado_pedido == destino %}{{ form_estado.resumen_solucion.value|default:'' }}{% endif %}</textarea>
+                {% if estado_pedido == destino %}{% for e in form_estado.resumen_solucion.errors %}<p class="campo__errores">{{ e }}</p>{% endfor %}{% endif %}
+              </div>
+            {% else %}
+              <div class="campo">
+                <label class="campo__etiqueta" for="nota-{{ destino }}">{% if destino == "abierto" %}¿Por qué lo reabres?{% else %}Nota{% endif %} <span class="tenue">(opcional)</span></label>
+                <textarea id="nota-{{ destino }}" name="nota" rows="2" maxlength="500">{% if estado_pedido == destino %}{{ form_estado.nota.value|default:'' }}{% endif %}</textarea>
+              </div>
+            {% endif %}
+            <div class="campo{% if estado_pedido == destino and form_estado.autor.errors %} campo--error{% endif %}">
+              <label class="campo__etiqueta" for="autor-{{ destino }}">Tu nombre</label>
+              <input id="autor-{{ destino }}" name="autor" maxlength="60" minlength="2" required data-recordar="autor" autocomplete="nickname"
+                     value="{% if estado_pedido == destino %}{{ form_estado.autor.value|default:'' }}{% endif %}">
+              {% if estado_pedido == destino %}{% for e in form_estado.autor.errors %}<p class="campo__errores">{{ e }}</p>{% endfor %}{% endif %}
+            </div>
+            <button class="boton boton--primario" type="submit">Confirmar</button>
+          </form>
+        </details>
+      {% endfor %}
+    </div>
+  </aside>
+</div>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "tablon/base.html" %}
+{% block titulo %}No hay conexión con Firebase{% endblock %}
+{% block contenido %}
+<div class="vacio vacio--error">
+  <h1 class="vacio__titulo">No hay conexión con Firebase</h1>
+  <p>El tablón no puede leer ni guardar datos ahora mismo. Si eres quien mantiene la app, revisa:</p>
+  <ol class="lista-pasos">
+    <li>Que el archivo <code>.env</code> existe y tiene <code>FIREBASE_CREDENTIALS</code> y <code>FIREBASE_STORAGE_BUCKET</code>.</li>
+    <li>Que el JSON de la cuenta de servicio está en la carpeta <code>claves/</code>.</li>
+    <li>Que Firestore y Storage están activados en la consola de Firebase.</li>
+  </ol>
+  <details class="detalle-tecnico"><summary>Ver el detalle técnico</summary><pre class="detalle-error">{{ detalle }}</pre></details>
+  <a class="boton boton--secundario" href="">Reintentar</a>
+</div>
+{% endblock %}

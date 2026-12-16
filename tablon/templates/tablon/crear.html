@@ -1,0 +1,92 @@
+{% extends "tablon/base.html" %}
+{% block titulo %}Publicar en el tablón{% endblock %}
+{% load static %}
+{% block estilos_extra %}<link rel="stylesheet" href="{% static 'tablon/vendor/leaflet/leaflet.css' %}">{% endblock %}
+{% block scripts %}<script src="{% static 'tablon/vendor/leaflet/leaflet.js' %}" defer></script>{% endblock %}
+
+{% block contenido %}
+<div class="formulario-pagina">
+  <nav class="migas" aria-label="Estás en"><a href="{% url 'tablon:lista' %}">Tablón</a> <span aria-hidden="true">/</span> Publicar</nav>
+  <h1 class="pagina__titulo">Publicar en el tablón</h1>
+  <p class="pagina__intro">Cuanto más concreto sea el lugar y la descripción, antes se podrá resolver.</p>
+
+  {% if form.non_field_errors %}<div class="mensaje mensaje--error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+
+  <form method="post" enctype="multipart/form-data" class="formulario" data-subida data-avisar-salida novalidate>
+    {% csrf_token %}
+
+    <fieldset class="grupo">
+      <legend class="grupo__titulo">¿Qué quieres publicar?</legend>
+      <div class="opciones opciones--tipo">
+        {% for opcion in form.tipo %}
+          <label class="opcion">
+            {{ opcion.tag }}
+            <span class="opcion__caja">
+              <span class="opcion__nombre">{{ opcion.choice_label }}</span>
+              <span class="opcion__ayuda">
+                {% if opcion.data.value == "queja" %}Algo que hay que arreglar.{% elif opcion.data.value == "anuncio" %}Un evento, algo que ofreces o buscas.{% else %}Información que afecta al barrio.{% endif %}
+              </span>
+            </span>
+          </label>
+        {% endfor %}
+      </div>
+      {% if form.tipo.errors %}<ul class="campo__errores">{% for e in form.tipo.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+    </fieldset>
+
+    <fieldset class="grupo{% if form.tematica.errors %} campo--error{% endif %}">
+      <legend class="grupo__titulo">Temática</legend>
+      <div class="opciones opciones--tematica">
+        {% for t in tematicas %}
+          <label class="opcion opcion--tematica" style="--color-tematica: {{ t.color }}">
+            <input type="radio" name="tematica" value="{{ t.id }}" required {% if form.tematica.value == t.id %}checked{% endif %}>
+            <span class="opcion__caja">
+              <span class="opcion__icono" aria-hidden="true">{{ t.icono }}</span>
+              <span class="opcion__nombre">{{ t.nombre }}</span>
+            </span>
+          </label>
+        {% endfor %}
+      </div>
+      {% if form.tematica.errors %}<ul class="campo__errores"><li>Elige una temática.</li></ul>{% endif %}
+    </fieldset>
+
+    <fieldset class="grupo">
+      <legend class="grupo__titulo">Detalles</legend>
+      {% include "tablon/parciales/campo.html" with campo=form.titulo %}
+      {% include "tablon/parciales/campo.html" with campo=form.barrio %}
+
+      {# Aviso de posibles duplicados: lo rellena app.js mientras escribes #}
+      <div class="similares" data-similares data-url="{% url 'tablon:api_similares' %}" aria-live="polite" hidden></div>
+      {% include "tablon/parciales/campo.html" with campo=form.descripcion %}
+      {% include "tablon/parciales/campo.html" with campo=form.autor %}
+    </fieldset>
+
+    {# Selector de ubicación: sin JavaScript se oculta y el hilo se publica sin punto en el mapa #}
+    <fieldset class="grupo" data-selector-mapa hidden>
+      <legend class="grupo__titulo">Ubicación en el mapa <span class="tenue">(opcional)</span></legend>
+      <p class="campo__ayuda">Toca el mapa donde está el problema. Así los vecinos y el Ayuntamiento lo encuentran a la primera.</p>
+      {{ form.lat }}{{ form.lng }}
+      <div class="mapa mapa--selector" id="mapa-selector" role="region" aria-label="Mapa para marcar la ubicación"></div>
+      <div class="mapa__acciones">
+        <button type="button" class="boton boton--secundario" data-mi-ubicacion>Usar mi ubicación</button>
+        <button type="button" class="boton boton--secundario" data-marcar-centro>Marcar el centro del mapa</button>
+        <button type="button" class="boton boton--texto" data-quitar-punto hidden>Quitar el punto</button>
+      </div>
+      <p class="mapa__estado" data-estado-mapa aria-live="polite">Todavía no has marcado ningún punto.</p>
+    </fieldset>
+
+    <fieldset class="grupo">
+      <legend class="grupo__titulo">Adjuntos</legend>
+      {% include "tablon/parciales/zona_archivos.html" with campo=form.adjuntos %}
+    </fieldset>
+
+    <div class="formulario__acciones">
+      <div class="progreso" data-progreso hidden>
+        <div class="progreso__barra"><span data-progreso-relleno></span></div>
+        <p class="progreso__texto" aria-live="polite" data-progreso-texto>Subiendo…</p>
+      </div>
+      <a class="boton boton--texto" href="{% url 'tablon:lista' %}">Cancelar</a>
+      <button class="boton boton--primario" type="submit" data-texto-enviando="Publicando…">Publicar hilo</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,62 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block titulo %}El tablón de tu barrio{% endblock %} · Semáforo Vecinal</title>
+  <meta name="description" content="Avisos, quejas y noticias del barrio, con su estado: abierto, en progreso o solucionado.">
+  <link rel="preload" href="{% static 'tablon/fonts/barlow-condensed-latin-700-normal.woff2' %}" as="font" type="font/woff2" crossorigin>
+  {% block estilos_extra %}{% endblock %}
+  <link rel="stylesheet" href="{% static 'tablon/css/estilos.css' %}">
+</head>
+<body>
+  {# Accesibilidad: permite saltar el menú con el teclado o lector de pantalla #}
+  <a class="saltar" href="#contenido">Saltar al contenido</a>
+
+  <header class="cabecera">
+    <div class="cabecera__dentro">
+      <a class="placa" href="{% url 'tablon:lista' %}" aria-label="Semáforo Vecinal, ir a la portada">
+        <span class="placa__nombre">Semáforo Vecinal</span>
+        <span class="placa__sub">El tablón de tu barrio</span>
+      </a>
+      <a class="boton boton--primario cabecera__publicar" href="{% url 'tablon:crear' %}">Publicar en el tablón</a>
+    </div>
+  </header>
+
+  {% if modo_demo %}
+    <p class="aviso-demo" role="note">Modo demo: los datos se guardan en memoria y se borran al reiniciar el servidor.</p>
+  {% endif %}
+
+  {# Mensajes de feedback. aria-live hace que el lector de pantalla los anuncie. #}
+  <div class="mensajes" aria-live="polite">
+    {% for m in messages %}
+      <div class="mensaje mensaje--{{ m.tags }}" role="{% if m.level_tag == 'error' %}alert{% else %}status{% endif %}">
+        <span>{{ m }}</span>
+        <button type="button" class="mensaje__cerrar" aria-label="Cerrar aviso" data-cerrar-mensaje>×</button>
+      </div>
+    {% endfor %}
+  </div>
+
+  <main id="contenido" class="principal" tabindex="-1">
+    {% block contenido %}{% endblock %}
+  </main>
+
+  <footer class="pie">
+    <p>Semáforo Vecinal (proyecto Ciudad Viva) es un tablón vecinal. No sustituye a los servicios de emergencia: si hay peligro inmediato, llama al <a href="tel:112">112</a>.</p>
+  </footer>
+
+  {# Visor de fotos ampliadas (RF-03). <dialog> gestiona el foco y la tecla Esc. #}
+  <dialog class="visor" id="visor" aria-label="Foto ampliada">
+    <form method="dialog"><button class="visor__cerrar" aria-label="Cerrar foto">×</button></form>
+    <img class="visor__img" alt="">
+    <p class="visor__pie"></p>
+  </dialog>
+
+  <script id="config-subida" type="application/json">{{ config_subida_json|safe }}</script>
+  <script id="config-mapa" type="application/json">{{ mapa_config_json|safe }}</script>
+  {# Leaflet (mapa) se carga antes que app.js en las páginas que lo usan #}
+  {% block scripts %}{% endblock %}
+  <script src="{% static 'tablon/js/app.js' %}" defer></script>
+</body>
+</html>

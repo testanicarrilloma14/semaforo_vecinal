@@ -1,0 +1,162 @@
+{% extends "tablon/base.html" %}
+{% load tablon_extras %}
+{% load static %}
+{% block titulo %}Tablón del barrio{% endblock %}
+
+{% block estilos_extra %}<link rel="stylesheet" href="{% static 'tablon/vendor/leaflet/leaflet.css' %}">{% endblock %}
+
+
+{% block contenido %}
+<section class="portada" aria-labelledby="titulo-portada">
+  <h1 id="titulo-portada" class="portada__titulo">Lo que pasa en el barrio, y en qué punto está</h1>
+
+  {# Contadores en tiempo real (RF-05). Cada uno es también un atajo de filtro. #}
+  <nav class="contadores" aria-label="Resumen por estado" data-contadores data-url="{% url 'tablon:api_resumen' %}" data-segundos="{{ segundos_refresco }}">
+    <a class="contador{% if not filtro.estado %} contador--activo{% endif %}" href="{% querystring estado=None %}" {% if not filtro.estado %}aria-current="true"{% endif %}>
+      <span class="contador__num" data-contador="total">{{ contadores.total }}</span>
+      <span class="contador__nombre">Total</span>
+    </a>
+    <a class="contador contador--abierto{% if filtro.estado == 'abierto' %} contador--activo{% endif %}" href="{% querystring estado='abierto' %}" {% if filtro.estado == 'abierto' %}aria-current="true"{% endif %}>
+      <span class="contador__num" data-contador="abierto">{{ contadores.abierto }}</span>
+      <span class="contador__nombre">Abiertos</span>
+    </a>
+    <a class="contador contador--en_progreso{% if filtro.estado == 'en_progreso' %} contador--activo{% endif %}" href="{% querystring estado='en_progreso' %}" {% if filtro.estado == 'en_progreso' %}aria-current="true"{% endif %}>
+      <span class="contador__num" data-contador="en_progreso">{{ contadores.en_progreso }}</span>
+      <span class="contador__nombre">En progreso</span>
+    </a>
+    <a class="contador contador--solucionado{% if filtro.estado == 'solucionado' %} contador--activo{% endif %}" href="{% querystring estado='solucionado' %}" {% if filtro.estado == 'solucionado' %}aria-current="true"{% endif %}>
+      <span class="contador__num" data-contador="solucionado">{{ contadores.solucionado }}</span>
+      <span class="contador__nombre">Solucionados</span>
+    </a>
+  </nav>
+  <p class="contadores__nota tenue" data-contadores-nota>Se actualiza solo cada {{ segundos_refresco }} segundos.</p>
+</section>
+
+<div class="tablero">
+  {# Filtros combinados (RF-05). Es un formulario GET: la URL se puede compartir. #}
+  <form class="filtros" method="get" action="{% url 'tablon:lista' %}" role="search" data-filtros>
+    {# En móvil el panel se pliega (app.js) para que los hilos aparezcan antes #}
+    <details class="filtros__plegable" open data-plegable-movil>
+    <summary class="filtros__titulo">Buscar y filtrar{% if filtros_activos %} <span class="filtros__num">({{ filtros_activos|length }} activo{{ filtros_activos|length|pluralize }})</span>{% endif %}</summary>
+    <div class="campo">
+      <label class="campo__etiqueta" for="f-q">Buscar</label>
+      <input type="hidden" name="vista" value="{{ vista }}" data-campo-vista>
+    <input id="f-q" type="search" name="q" value="{{ filtro.q|default:'' }}" placeholder="farola, ruido, Calle Mayor…" maxlength="100">
+    </div>
+    <div class="campo">
+      <label class="campo__etiqueta" for="f-tematica">Temática</label>
+      <select id="f-tematica" name="tematica">
+        <option value="">Todas</option>
+        {% for t in tematicas %}<option value="{{ t.id }}" {% if filtro.tematica == t.id %}selected{% endif %}>{{ t.icono }} {{ t.nombre }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="campo">
+      <label class="campo__etiqueta" for="f-estado">Estado</label>
+      <select id="f-estado" name="estado">
+        <option value="">Todos</option>
+        <option value="abierto" {% if filtro.estado == 'abierto' %}selected{% endif %}>Abierto</option>
+        <option value="en_progreso" {% if filtro.estado == 'en_progreso' %}selected{% endif %}>En progreso</option>
+        <option value="solucionado" {% if filtro.estado == 'solucionado' %}selected{% endif %}>Solucionado</option>
+      </select>
+    </div>
+    <div class="campo">
+      <label class="campo__etiqueta" for="f-tipo">Tipo</label>
+      <select id="f-tipo" name="tipo">
+        <option value="">Todos</option>
+        <option value="anuncio" {% if filtro.tipo == 'anuncio' %}selected{% endif %}>Anuncio</option>
+        <option value="queja" {% if filtro.tipo == 'queja' %}selected{% endif %}>Queja / Incidencia</option>
+        <option value="noticia" {% if filtro.tipo == 'noticia' %}selected{% endif %}>Noticia</option>
+      </select>
+    </div>
+    <div class="campo">
+      <label class="campo__etiqueta" for="f-orden">Ordenar por</label>
+      <select id="f-orden" name="orden">
+        {% for clave, nombre in ordenes.items %}<option value="{{ clave }}" {% if filtro.orden == clave %}selected{% endif %}>{{ nombre }}</option>{% endfor %}
+      </select>
+    </div>
+    <button class="boton boton--secundario filtros__aplicar" type="submit">Aplicar filtros</button>
+    </details>
+  </form>
+
+  <section class="resultados" aria-labelledby="titulo-resultados">
+    <div class="resultados__cabecera">
+      <h2 id="titulo-resultados" class="resultados__titulo">
+        {{ hilos|length }} hilo{{ hilos|length|pluralize }}{% if filtros_activos %} encontrado{{ hilos|length|pluralize }}{% endif %}
+      </h2>
+      {% if filtros_activos %}
+        <ul class="chips" aria-label="Filtros activos">
+          {% for clave, texto in filtros_activos %}
+            <li><a class="chip" href="{% if clave == 'q' %}{% querystring q=None %}{% elif clave == 'tematica' %}{% querystring tematica=None %}{% elif clave == 'estado' %}{% querystring estado=None %}{% else %}{% querystring tipo=None %}{% endif %}">{{ texto }} <span aria-hidden="true">×</span><span class="sr"> (quitar filtro)</span></a></li>
+          {% endfor %}
+          <li><a class="chip chip--limpiar" href="{% url 'tablon:lista' %}{% if vista == 'mapa' %}?vista=mapa{% endif %}">Quitar todos</a></li>
+        </ul>
+      {% endif %}
+      {# Cambiar entre lista y mapa (solo con JavaScript; sin JS se ve la lista) #}
+      <div class="vistas" role="group" aria-label="Cómo ver los hilos" data-vistas data-inicial="{{ vista }}" hidden>
+        <button type="button" class="vistas__boton" data-vista="lista" aria-pressed="true">Lista</button>
+        <button type="button" class="vistas__boton" data-vista="mapa" aria-pressed="false">Mapa</button>
+      </div>
+    </div>
+
+    <div class="mapa-portada" data-mapa-portada hidden>
+      <div class="mapa" id="mapa-portada" role="region" aria-label="Mapa de incidencias"></div>
+      <p class="tenue mapa__nota">
+        {% if hilos_mapa %}{{ hilos_mapa|length }} de {{ hilos|length }} hilo{{ hilos|length|pluralize }} tienen ubicación en el mapa. El color de cada punto es su estado.{% else %}Ninguno de estos hilos tiene ubicación en el mapa.{% endif %}
+      </p>
+      <ul class="leyenda" aria-label="Leyenda">
+        <li><span class="leyenda__punto leyenda__punto--abierto"></span> Abierto</li>
+        <li><span class="leyenda__punto leyenda__punto--en_progreso"></span> En progreso</li>
+        <li><span class="leyenda__punto leyenda__punto--solucionado"></span> Solucionado</li>
+      </ul>
+    </div>
+    {{ hilos_mapa|json_script:"datos-mapa" }}
+
+    <div data-vista-lista>
+
+    {% if hilos %}
+      <ol class="hilos">
+        {% for h in hilos %}
+          <li class="hilo" style="--color-tematica: {{ h.tematica_color }}">
+            {% include "tablon/parciales/semaforo.html" with estado=h.estado %}
+            <div class="hilo__cuerpo">
+              <p class="hilo__meta">
+                <span class="etiqueta-estado etiqueta-estado--{{ h.estado }}">{{ h.estado|nombre_estado }}</span>
+                <span class="etiqueta-tematica">{{ h.tematica_icono }} {{ h.tematica_nombre }}</span>
+                <span class="etiqueta-tipo">{{ h.tipo|nombre_tipo }}</span>
+              </p>
+              <h3 class="hilo__titulo"><a href="{% url 'tablon:detalle' h.id %}">{{ h.titulo }}</a></h3>
+              <p class="hilo__extracto">{{ h.descripcion|truncatechars:160 }}</p>
+              <p class="hilo__pie tenue">
+                <span>📍 {{ h.barrio }}</span>
+                <span>{{ h.autor }}, <time datetime="{{ h.creado_en|date:'c' }}" title="{{ h.creado_en|date:'j \d\e F \d\e Y, H:i' }}">{{ h.creado_en|hace }}</time></span>
+                {% if h.apoyos %}<span>👍 {{ h.apoyos }} apoyo{{ h.apoyos|pluralize }}</span>{% endif %}
+                <span>💬 {{ h.total_respuestas }} respuesta{{ h.total_respuestas|pluralize }}</span>
+                {% if h.ubicacion %}<span>🗺️ En el mapa</span>{% endif %}
+                {% if h.adjuntos %}<span>📎 {{ h.adjuntos|length }} adjunto{{ h.adjuntos|length|pluralize }}</span>{% endif %}
+              </p>
+            </div>
+          </li>
+        {% endfor %}
+      </ol>
+    {% elif filtros_activos %}
+      <div class="vacio">
+        <p class="vacio__titulo">Ningún hilo coincide con estos filtros.</p>
+        <p>Prueba con otra palabra o <a href="{% url 'tablon:lista' %}">quita los filtros</a>. Si es algo nuevo, publícalo para que el barrio lo sepa.</p>
+        <a class="boton boton--primario" href="{% url 'tablon:crear' %}{% if filtro.tematica %}?tematica={{ filtro.tematica }}{% endif %}">Publicar un hilo nuevo</a>
+      </div>
+    {% else %}
+      <div class="vacio">
+        <p class="vacio__titulo">El tablón está vacío.</p>
+        <p>¿Has visto una farola apagada, un bache o quieres anunciar un evento? Sé la primera persona en publicarlo.</p>
+        <a class="boton boton--primario" href="{% url 'tablon:crear' %}">Publicar el primer hilo</a>
+      </div>
+    {% endif %}
+    </div>
+  </section>
+</div>
+
+{# Botón fijo en móvil: publicar siempre al alcance del pulgar #}
+<a class="publicar-movil boton boton--primario" href="{% url 'tablon:crear' %}">Publicar</a>
+{% endblock %}
+
+{% block scripts %}<script src="{% static 'tablon/vendor/leaflet/leaflet.js' %}" defer></script>{% endblock %}

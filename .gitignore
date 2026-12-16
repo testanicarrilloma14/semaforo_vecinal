@@ -1,0 +1,21 @@
+# --- Secretos: NUNCA a Git ---
+.env
+claves/
+*-adminsdk-*.json
+firebase-adminsdk.json
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# --- Django ---
+staticfiles/
+media_demo/
+*.sqlite3
+
+# --- Editor / SO ---
+.vscode/
+.idea/
+.DS_Store

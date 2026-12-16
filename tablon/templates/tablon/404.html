@@ -1,0 +1,9 @@
+{% extends "tablon/base.html" %}
+{% block titulo %}Página no encontrada{% endblock %}
+{% block contenido %}
+<div class="vacio">
+  <h1 class="vacio__titulo">Este hilo no existe o ya no está disponible.</h1>
+  <p>Puede que el enlace esté mal copiado.</p>
+  <a class="boton boton--primario" href="{% url 'tablon:lista' %}">Volver al tablón</a>
+</div>
+{% endblock %}

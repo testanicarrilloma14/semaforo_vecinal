@@ -1,0 +1,96 @@
+rules_version = '2';
+
+// Reglas de Cloud Firestore para Semáforo Vecinal.
+//
+// IMPORTANTE: Django usa el SDK de administración (firebase-admin), que NO pasa
+// por estas reglas. Estas reglas protegen la base de datos frente a cualquiera
+// que intente leer o escribir directamente desde un navegador o una app con la
+// configuración web del proyecto. Por eso son estrictas y nunca usan "if true".
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function estadoValido(e) {
+      return e in ['abierto', 'en_progreso', 'solucionado'];
+    }
+    function tipoValido(t) {
+      return t in ['anuncio', 'queja', 'noticia'];
+    }
+    function textoEntre(valor, minimo, maximo) {
+      return valor is string && valor.size() >= minimo && valor.size() <= maximo;
+    }
+    function logueado() {
+      return request.auth != null;
+    }
+    // Ubicación opcional: o no viene, o es null, o es {lat, lng} con valores reales.
+    function ubicacionValida(d) {
+      return !('ubicacion' in d) || d.ubicacion == null
+        || (d.ubicacion.lat is number && d.ubicacion.lat >= -90 && d.ubicacion.lat <= 90
+            && d.ubicacion.lng is number && d.ubicacion.lng >= -180 && d.ubicacion.lng <= 180);
+    }
+
+    // Temáticas: lectura para usuarios identificados; solo se crean desde el servidor.
+    match /tematicas/{tematicaId} {
+      allow read: if logueado();
+      allow write: if false;
+    }
+
+    match /hilos/{hiloId} {
+      allow read: if logueado();
+
+      // Crear: el hilo debe nacer "abierto", sin respuestas y con campos válidos.
+      allow create: if logueado()
+        && request.resource.data.estado == 'abierto'
+        && request.resource.data.total_respuestas == 0
+        && request.resource.data.apoyos == 0
+        && ubicacionValida(request.resource.data)
+        && tipoValido(request.resource.data.tipo)
+        && textoEntre(request.resource.data.titulo, 5, 120)
+        && textoEntre(request.resource.data.barrio, 2, 80)
+        && textoEntre(request.resource.data.autor, 2, 60)
+        && textoEntre(request.resource.data.descripcion, 10, 3000)
+        && exists(/databases/$(database)/documents/tematicas/$(request.resource.data.tematica_id))
+        && request.resource.data.adjuntos is list
+        && request.resource.data.adjuntos.size() <= 10;
+
+      // Actualizar: solo se pueden tocar estado, resumen, contadores y fecha.
+      allow update: if logueado()
+        && estadoValido(request.resource.data.estado)
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['estado', 'resumen_solucion', 'total_respuestas', 'apoyos', 'actualizado_en'])
+        && request.resource.data.total_respuestas >= resource.data.total_respuestas
+        && request.resource.data.apoyos >= 0
+        // El contador de apoyos solo puede cambiar de uno en uno.
+        && (request.resource.data.apoyos - resource.data.apoyos) in [-1, 0, 1];
+
+      // Nadie borra hilos desde el cliente: queda el historial del barrio.
+      allow delete: if false;
+
+      // Apoyos: un documento por vecino (su ID es el uid), así nadie apoya dos veces
+      // ni puede quitar el apoyo de otra persona.
+      match /apoyos/{vecinoId} {
+        allow read: if logueado();
+        allow create, delete: if logueado() && request.auth.uid == vecinoId;
+        allow update: if false;
+      }
+
+      match /respuestas/{respuestaId} {
+        allow read: if logueado();
+        allow create: if logueado()
+          && textoEntre(request.resource.data.autor, 2, 60)
+          && request.resource.data.mensaje is string
+          && request.resource.data.mensaje.size() <= 2000
+          && request.resource.data.es_cambio_estado is bool
+          && estadoValido(request.resource.data.estado_resultante)
+          && request.resource.data.adjuntos is list
+          && request.resource.data.adjuntos.size() <= 10;
+        // Las respuestas son un registro histórico: no se editan ni se borran.
+        allow update, delete: if false;
+      }
+    }
+
+    // Cualquier otra colección queda cerrada.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
